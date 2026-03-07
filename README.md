@@ -1,0 +1,7 @@
+# FINTUAL PORTFOLIO CHALLENGE
+===
+
+TODO.
+
+---
+© 2026
