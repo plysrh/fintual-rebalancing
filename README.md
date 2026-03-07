@@ -1,12 +1,13 @@
-# Portfolio Rebalance Challenge
+# Challenge de Rebalanceo de Portafolio
 
-This repository contains a simple implementation of a portfolio rebalancing module written in TypeScript.
+Este repositorio contiene una implementación simple de un módulo de rebalanceo de portafolio escrita en TypeScript.
 
-The goal of the project is to determine which stocks should be bought or sold in order to rebalance a portfolio according to a target allocation.
+El objetivo del proyecto es determinar qué acciones deben comprarse o venderse para rebalancear un portafolio según una asignación objetivo.
 
 ---
 
-# Challenge Statement
+# Enunciado del desafío
+
 ```
 You’re building a portfolio management module, part of a personal investments and trading app.
 
@@ -19,96 +20,79 @@ Provide a portfolio rebalance method to know which Stocks should be sold and whi
 Add documentation/comments to understand your thinking process and solution.
 ```
 
-# Understanding of the Problem
+# Entendiendo el problema
 
-The challenge describes a portfolio that contains:
+El desafío describe un portafolio que contiene:
 
-- a set of **Stocks**, representing the current holdings
-- a set of **AllocatedStocks**, representing the desired portfolio distribution
+- un conjunto de **Stocks**, que representan las acciones actualmente mantenidas
+- un conjunto de **AllocatedStocks**, que representan la distribución objetivo del portafolio
 
-The rebalance operation must:
+La operación de rebalanceo debe:
 
-1. observe the current portfolio state
-2. compare it with the target allocation
-3. generate BUY and SELL trades that move the portfolio toward the target distribution
+1. observar el estado actual del portafolio
+2. compararlo con la asignación objetivo
+3. generar trades de compra y venta que acerquen el portafolio a esa distribución objetivo
 
-The rebalance calculation depends on the **current market prices**, which are provided as input at rebalance time.
+El cálculo del rebalanceo depende de los **precios actuales de mercado**, los cuales se entregan como input al momento de ejecutar el rebalanceo.
 
-The expected output is a set of trade instructions indicating:
+El resultado esperado es un conjunto de instrucciones de trade indicando:
 
-- which stocks should be sold
-- which stocks should be bought
-- how many shares should be traded
-
----
-
-# Assumptions
-
-Since the challenge description leaves several details unspecified, the following assumptions were made:
-
-- Stock prices are provided externally when the rebalance operation is executed.
-
-- Prices represent the **last available market price**.
-
-- Shares are modeled as **non-negative integers**.
-
-- The portfolio allocation weights are expressed as **fractions between 0 and 1**.
-
-- Allocation weights must **sum to 1**.
-
-- A portfolio may contain stocks that are **not present in the target allocation**, in which case the rebalance may generate SELL trades.
-
-- The target allocation may contain stocks **not currently held**, in which case the rebalance may generate BUY trades.
-
-- The rebalance process does not introduce external funds.
-
-- BUY trades must therefore be funded by the proceeds of SELL trades.
+- qué acciones deben venderse
+- qué acciones deben comprarse
+- cuántas shares deben transarse
 
 ---
 
-# Design Decisions
+# Supuestos
 
-- The portfolio receives two collections:
-  - `Stock[]` representing the current holdings
-  - `AllocatedStock[]` representing the target allocation
+Como el enunciado deja varios detalles sin especificar, se asumió lo siguiente:
 
-- A `Stock` contains:
-  - a ticker symbol
-  - the number of shares currently held
+- Los precios de las acciones se entregan externamente al momento de ejecutar el rebalanceo.
+- Los precios representan el **último precio disponible de mercado**.
+- Las shares se modelan como **enteros no negativos**.
+- Los pesos de asignación del portafolio se expresan como **fracciones entre `0` y `1`**.
+- Los pesos de asignación deben **sumar `1`**.
+- Un portafolio puede contener acciones que **no estén presentes en la asignación objetivo**, en cuyo caso el rebalanceo puede generar trades de venta.
+- La asignación objetivo puede contener acciones **que aún no están en el portafolio**, en cuyo caso el rebalanceo puede generar trades de compra.
+- El proceso de rebalanceo no introduce fondos externos.
+- Por lo tanto, los trades de compra deben financiarse usando los fondos generados por los trades de venta.
 
-- An `AllocatedStock` contains:
-  - a ticker symbol
-  - a target portfolio weight
 
-- The rebalance algorithm is implemented as a **three-pass process**:
+# Decisiones de diseño
 
-  1. compute the current value of each stock and the total portfolio market value  
-  2. compute the target value of each stock based on allocation weights  
-  3. generate BUY and SELL trades based on the difference between current and target values
+- El portafolio recibe dos colecciones:
+  - `Stock[]`, que representa las acciones actualmente mantenidas
+  - `AllocatedStock[]`, que representa la asignación objetivo
 
-- Shares are modeled as **integer quantities**, so the ideal rebalance values are projected to executable integer-share trades.
+- Un `Stock` contiene:
+  - un ticker
+  - la cantidad de shares actualmente mantenidas
 
-- SELL trades are **capped by the number of shares currently held**, preventing impossible trades.
+- Un `AllocatedStock` contiene:
+  - un ticker
+  - un peso objetivo dentro del portafolio
 
-- BUY trades are funded **exclusively by the proceeds from SELL trades**.
+- El algoritmo de rebalanceo se implementa como un proceso de **tres pasadas**:
 
-- If the total BUY value exceeds the funds generated by SELL trades, BUY trades are **scaled proportionally**.
+  1. calcular el valor actual de cada stock y el valor total de mercado del portafolio  
+  2. calcular el valor objetivo de cada stock a partir de los pesos de asignación  
+  3. generar trades de compra y venta a partir de la diferencia entre el valor actual y el valor objetivo  
 
-- A **rebalance tolerance** is applied to avoid unnecessary trades when the current weight of a stock is already close to its target allocation.
-
-- Trades are **sorted deterministically** so the output remains stable and predictable.
-
----
+- Las shares se modelan como **cantidades enteras**, por lo que los valores ideales del rebalanceo se proyectan a trades ejecutables con shares enteras.
+- Los trades de venta están **limitados por la cantidad de shares actualmente mantenidas**, evitando trades imposibles.
+- Los trades de compra se financian **exclusivamente con los fondos provenientes de las ventas**.
+- Si el valor total de compra excede los fondos generados por las ventas, los trades de compra se **escalan proporcionalmente**.
+- Se aplica una **tolerancia de rebalanceo** para evitar trades innecesarios cuando el peso actual de un stock ya está suficientemente cerca de su peso objetivo.
+- Los trades se **ordenan de forma determinística** para que el output sea estable y predecible.
 
 # Playground
 
-A simple playground script is provided to manually verify the behavior of the rebalance algorithm.
-
-Run it with:
+Se incluye un playground simple para verificar manualmente el comportamiento del algoritmo de rebalanceo.
+Ejecutar con:
 
 ```bash
 npm run dev
-```
+````
 
 ---
 © 2026

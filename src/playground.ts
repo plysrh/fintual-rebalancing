@@ -1,15 +1,15 @@
 // --------------------------------------------------
-// Simple playground to manually verify the rebalance behavior.
+// Playground simple para verificar manualmente el comportamiento del rebalanceo.
 // --------------------------------------------------
 
 import { AllocatedStock, Portfolio, Stock } from './portfolio.js';
 
 // --------------------------------------------------
-// CASE 1
-// Basic rebalance.
+// CASO 1
+// Rebalanceo básico.
 //
-// AAPL is overweighted and META is underweighted.
-// The rebalance should SELL AAPL and BUY META.
+// AAPL está sobreponderado y META está subponderado.
+// El rebalanceo debería vender AAPL y comprar META.
 // --------------------------------------------------
 const stocks1 = [
   new Stock('AAPL', 10),
@@ -29,16 +29,15 @@ const lastAvailablePrices1 = {
 const portfolio1 = new Portfolio(stocks1, allocatedStocks1);
 const result1 = portfolio1.rebalance(lastAvailablePrices1);
 
-console.log('================= CASE 1 =================');
+console.log('================= CASO 1 =================');
 console.log(JSON.stringify(result1, null, 2));
 
-
 // --------------------------------------------------
-// CASE 2
-// Missing stock.
+// CASO 2
+// Stock faltante.
 //
-// AAPL exists in the portfolio but GOOG does not.
-// The rebalance should SELL AAPL and BUY GOOG.
+// AAPL existe en el portafolio, pero GOOG no.
+// El rebalanceo debería vender AAPL y comprar GOOG.
 // --------------------------------------------------
 const stocks2 = [
   new Stock('AAPL', 10),
@@ -57,17 +56,16 @@ const lastAvailablePrices2 = {
 const portfolio2 = new Portfolio(stocks2, allocatedStocks2);
 const result2 = portfolio2.rebalance(lastAvailablePrices2);
 
-console.log('================= CASE 2 =================');
+console.log('================= CASO 2 =================');
 console.log(JSON.stringify(result2, null, 2));
 
-
 // --------------------------------------------------
-// CASE 3
-// Integer share constraint.
+// CASO 3
+// Restricción de shares enteras.
 //
-// The ideal rebalance requires fractional shares.
-// Since this implementation only supports integer shares,
-// trades are projected to executable integer-share amounts.
+// El rebalanceo ideal requiere shares fraccionarias.
+// Como esta implementación solo soporta shares enteras,
+// los trades se proyectan a cantidades ejecutables de shares enteras.
 // --------------------------------------------------
 const stocks3 = [
   new Stock('AAPL', 3),
@@ -86,16 +84,15 @@ const lastAvailablePrices3 = {
 const portfolio3 = new Portfolio(stocks3, allocatedStocks3);
 const result3 = portfolio3.rebalance(lastAvailablePrices3);
 
-console.log('================= CASE 3 =================');
+console.log('================= CASO 3 =================');
 console.log(JSON.stringify(result3, null, 2));
 
-
 // --------------------------------------------------
-// CASE 4
-// Tolerance band.
+// CASO 4
+// Banda de tolerancia.
 //
-// The portfolio is already close enough to the target allocation.
-// The rebalance algorithm should skip generating trades.
+// El portafolio ya está suficientemente cerca de la asignación objetivo.
+// El algoritmo debería omitir la generación de trades.
 // --------------------------------------------------
 const stocks4 = [
   new Stock('AAPL', 10),
@@ -115,5 +112,5 @@ const lastAvailablePrices4 = {
 const portfolio4 = new Portfolio(stocks4, allocatedStocks4);
 const result4 = portfolio4.rebalance(lastAvailablePrices4);
 
-console.log('================= CASE 4 =================');
+console.log('================= CASO 4 =================');
 console.log(JSON.stringify(result4, null, 2));

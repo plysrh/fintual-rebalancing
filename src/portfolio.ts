@@ -1,5 +1,5 @@
 // -----------------------------
-// Types
+// Tipos
 // -----------------------------
 type Trade = {
   notional: number;
@@ -14,8 +14,8 @@ type RebalanceState = {
   currentValue: number;
   currentWeight: number;
   shares: number;
-  targetWeight: number;
   targetValue: number;
+  targetWeight: number;
   ticker: string;
 };
 type RebalanceResult = {
@@ -26,12 +26,12 @@ type RebalanceResult = {
 };
 
 // -----------------------------
-// Configuration
+// Configuración
 // -----------------------------
 const REBALANCE_TOLERANCE = 0.02;
 
 // -----------------------------
-// Utilities
+// Utilidades
 // -----------------------------
 function roundNumber(value: number, decimals: number) {
   const factor = 10 ** decimals;
@@ -42,12 +42,12 @@ function roundNumber(value: number, decimals: number) {
 // -----------------------------
 // Validators
 // -----------------------------
-// String predicates.
+// Predicados de string.
 function isEmptyString(value: string) {
   return value.trim().length === 0;
 }
 
-// Number predicates.
+// Predicados numéricos.
 function isNonFiniteNumber(value: number) {
   return !Number.isFinite(value);
 }
@@ -64,17 +64,17 @@ function isNonWeightNumber(value: number) {
   return isNonFiniteNumber(value) || value < 0 || value > 1;
 }
 
-// Data structure predicates.
+// Predicados de estructuras de datos.
 function hasDuplicateStrings(values: string[]) {
   return new Set(values).size !== values.length;
 }
-// Minimal implementation for now: only checks whether the object has any keys.
+// Implementación mínima por ahora: solo revisa si el objeto tiene llaves.
 function isEmptyObject<T = unknown>(value: Record<string, T>) {
   return Object.keys(value).length === 0;
 }
 
 // -----------------------------
-// Domain
+// Dominio y entidades
 // -----------------------------
 export class Stock {
   constructor(public readonly ticker: string, public readonly shares: number) {
@@ -83,7 +83,7 @@ export class Stock {
     }
 
     if (isNegativeNumber(shares) || isNonIntegerNumber(shares)) {
-      throw new Error('Stock shares must be a finite non-negative integer number');
+      throw new Error('Stock shares must be a finite non-negative integer');
     }
   }
 
@@ -125,12 +125,13 @@ export class Portfolio {
     if (hasDuplicateStrings(stocks.map(stock => stock.ticker))) {
       throw new Error('Portfolio cannot contain duplicate stocks');
     }
+
     if (hasDuplicateStrings(allocatedStocks.map(allocatedStock => allocatedStock.ticker))) {
       throw new Error('Portfolio cannot contain duplicate allocated stocks');
     }
 
     const totalWeight = roundNumber(
-      allocatedStocks.reduce((total, allocatedStock) => total + (allocatedStock?.weight ?? 0), 0),
+      allocatedStocks.reduce((total, allocatedStock) => total + allocatedStock.weight, 0),
       2,
     );
 
@@ -139,7 +140,10 @@ export class Portfolio {
     }
 
     this.stocks = new Map(stocks.map(stock => [stock.ticker, stock]));
-    this.allocatedStocks = new Map(allocatedStocks.map(allocatedStock => [allocatedStock.ticker, allocatedStock]));
+    this.allocatedStocks = new Map(
+      allocatedStocks.map(allocatedStock => [allocatedStock.ticker, allocatedStock]),
+    );
+
     this.tickers = new Set([
       ...this.stocks.keys(),
       ...this.allocatedStocks.keys(),
@@ -147,24 +151,24 @@ export class Portfolio {
   }
 
   /**
-   * Rebalancing is implemented as a three-pass algorithm.
+   * El rebalanceo se implementa como un algoritmo de tres pasadas.
    *
-   * Pass 1 – Read the current portfolio state.
-   * For each stock ticker, compute the stock's current value and accumulate
-   * the portfolio's total market value. This establishes the current state
-   * of the portfolio before any rebalance decision is made.
+   * Pasada 1 – Leer el estado actual del portafolio.
+   * Para cada ticker, calcular el valor actual del stock y acumular
+   * el valor total de mercado del portafolio. Esto establece el estado
+   * actual del portafolio antes de tomar cualquier decisión de rebalanceo.
    *
-   * Pass 2 – Compute the target portfolio state.
-   * Once the total market value is known, compute each stock's current weight
-   * and target value based on its allocated stock weight.
+   * Pasada 2 – Calcular el estado objetivo del portafolio.
+   * Una vez conocido el valor total de mercado, calcular el peso actual
+   * y el valor objetivo de cada stock según el peso asignado.
    *
-   * Pass 3 – Generate rebalance trades.
-   * Compare each stock's current value against its target value. The difference
-   * determines whether that stock should be bought or sold, and by how much.
+   * Pasada 3 – Generar trades de rebalanceo.
+   * Comparar el valor actual de cada stock con su valor objetivo. La diferencia
+   * determina si ese stock debe comprarse o venderse, y en qué cantidad.
    *
-   * Separating these concerns keeps the algorithm simple and avoids mixing
-   * calculations that depend on the total market value with those that depend
-   * on individual stocks.
+   * Separar estas responsabilidades mantiene el algoritmo simple y evita mezclar
+   * cálculos que dependen del valor total de mercado con aquellos que dependen
+   * de stocks individuales.
    */
   public rebalance(lastAvailablePrices: Record<string, number>): RebalanceResult {
     if (isEmptyObject<number>(lastAvailablePrices)) {
@@ -174,7 +178,7 @@ export class Portfolio {
     const states: RebalanceState[] = [];
     let totalMarketValue = 0;
 
-    // First pass: compute each stock's current value and the portfolio's total market value.
+    // Primera pasada: calcular el valor actual de cada stock y el valor total de mercado del portafolio.
     for (const ticker of this.tickers) {
       const stock = this.stocks.get(ticker);
       const lastPrice = lastAvailablePrices[ticker];
@@ -187,8 +191,8 @@ export class Portfolio {
         throw new Error(`Last available price for ${ticker} must be a finite positive number`);
       }
 
-      // Even if the portfolio does not currently hold this stock, a valid market price is still
-      // required to compute a potential BUY trade.
+      // Aunque el portafolio no mantenga actualmente este stock,
+      // se necesita un precio de mercado válido para calcular un posible BUY trade.
       const currentPrice = stock
         ? stock.currentPrice(lastPrice)
         : new Stock(ticker, 0).currentPrice(lastPrice);
@@ -211,7 +215,7 @@ export class Portfolio {
 
     totalMarketValue = roundNumber(totalMarketValue, 2);
 
-    // Second pass: compute each stock's current weight and target value.
+    // Segunda pasada: calcular el peso actual y el valor objetivo de cada stock.
     for (const state of states) {
       state.currentWeight = totalMarketValue <= 0 ? 0 : state.currentValue / totalMarketValue;
       state.targetValue = totalMarketValue * state.targetWeight;
@@ -220,21 +224,21 @@ export class Portfolio {
     const allBuyTrades: Trade[] = [];
     const allSellTrades: Trade[] = [];
 
-    // Third pass: generate executable trade instructions.
+    // Tercera pasada: generar instrucciones de trade ejecutables.
     //
-    // In addition to the ideal rebalance calculation, this implementation
-    // introduces practical execution constraints:
+    // Además del cálculo ideal de rebalanceo, esta implementación
+    // introduce restricciones prácticas de ejecución:
     //
-    // - shares are modeled as integers
-    // - SELL trades cannot exceed currently held shares
-    // - BUY trades are scaled proportionally when their total value exceeds
-    //   the funds provided by SELL trades
+    // - las shares se modelan como enteros
+    // - los SELL trades no pueden exceder las shares actualmente mantenidas
+    // - los BUY trades se escalan proporcionalmente cuando su valor total excede
+    //   los fondos provistos por los SELL trades
     for (const state of states) {
-      const drift = Math.abs(state.targetWeight - state.currentWeight);
+      const weightGap = Math.abs(state.targetWeight - state.currentWeight);
 
-      // If the stock is already close enough to its target allocation,
-      // skip rebalancing for this iteration.
-      if (drift <= REBALANCE_TOLERANCE) {
+      // Si el stock ya está suficientemente cerca de su asignación objetivo,
+      // se omite el rebalanceo en esta iteración.
+      if (weightGap <= REBALANCE_TOLERANCE) {
         continue;
       }
 
@@ -246,18 +250,19 @@ export class Portfolio {
 
       const side: TradeSide = deltaValue > 0 ? 'BUY' : 'SELL';
       const requiredValue = Math.abs(deltaValue);
-      // Shares are modeled as non-negative integers in this implementation.
-      // The ideal rebalance amount is continuous in value space, but executable
-      // trades must use discrete share quantities. Therefore the required number
-      // of shares is projected to an integer using floor.
+
+      // Las shares se modelan como enteros no negativos en esta implementación.
+      // El rebalanceo ideal es continuo en espacio de valor, pero los trades
+      // ejecutables deben usar cantidades discretas de shares. Por eso, la cantidad
+      // requerida de shares se proyecta a un entero usando floor.
       const requiredShares = Math.floor(requiredValue / state.currentPrice);
 
       if (requiredShares === 0) {
         continue;
-      } 
+      }
 
-      // A SELL trade can never exceed the number of shares currently held.
-      // This ensures that the rebalance never generates an impossible trade.
+      // Un SELL trade nunca puede exceder la cantidad de shares actualmente mantenidas.
+      // Esto asegura que el rebalanceo no genere un trade imposible.
       const shares = side === 'SELL' ? Math.min(requiredShares, state.shares) : requiredShares;
 
       if (shares === 0) {
@@ -282,22 +287,27 @@ export class Portfolio {
       }
     }
 
-    // Order trades deterministically so that the output is stable and predictable.
-    // SELL trades are listed first because they provide the funds used by BUY trades.
+    // Ordenar trades de forma determinística para que el output sea estable y predecible.
+    // Los SELL trades se listan primero porque proveen los fondos usados por los BUY trades.
     allBuyTrades.sort((a, b) => b.notional - a.notional || a.ticker.localeCompare(b.ticker));
     allSellTrades.sort((a, b) => b.notional - a.notional || a.ticker.localeCompare(b.ticker));
 
-    const totalBuyValue = allBuyTrades.reduce((total, trade) => total + trade.notional, 0);
     const totalSellValue = allSellTrades.reduce((total, trade) => total + trade.notional, 0);
-    // If total BUY value exceeds the funds released by SELL trades,
-    // scale all BUY trades proportionally before converting them into
-    // final executable integer-share trades.
-    const factor = totalBuyValue === 0 ? 0 : Math.min(1, totalSellValue / totalBuyValue);
+    const totalBuyValue = allBuyTrades.reduce((total, trade) => total + trade.notional, 0);
+
+    // Si el valor total de compra excede los fondos liberados por los SELL trades,
+    // todos los BUY trades se escalan proporcionalmente antes de convertirlos en
+    // trades finales ejecutables con shares enteras.
+    const buyScaleFactor =
+      totalBuyValue === 0
+        ? 0
+        : Math.min(1, totalSellValue / totalBuyValue);
+
     const buyTrades: Trade[] = [];
 
     for (const trade of allBuyTrades) {
-      const scaledValue = trade.notional * factor;
-      const shares = Math.floor(scaledValue / trade.price);
+      const scaledNotional = trade.notional * buyScaleFactor;
+      const shares = Math.floor(scaledNotional / trade.price);
 
       if (shares === 0) {
         continue;
