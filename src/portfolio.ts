@@ -55,8 +55,11 @@ function isEmptyString(value: string) {
 function isNonFiniteNumber(value: number) {
   return !Number.isFinite(value);
 }
+function isNonIntegerNumber(value: number) {
+  return !Number.isInteger(value);
+}
 function isNegativeNumber(value: number) {
-  return isNonFiniteNumber(value) || value < 0;
+  return isNonFiniteNumber(value) || isNonIntegerNumber(value) || value < 0;
 }
 function isNonPositiveNumber(value: number) {
   return isNonFiniteNumber(value) || value <= 0;
@@ -207,8 +210,8 @@ export class Portfolio {
         currentValue,
         currentWeight: 0,
         shares,
-        targetWeight,
         targetValue: 0,
+        targetWeight,
         ticker,
       });
     }
@@ -221,31 +224,92 @@ export class Portfolio {
       state.targetValue = totalMarketValue * state.targetWeight;
     }
 
-    const allTrades: Trade[] = [];
+    const allBuyTrades: Trade[] = [];
+    const allSellTrades: Trade[] = [];
 
-    // Third pass: compare current vs target values and generate BUY/SELL trades.
+    // Third pass: compare current vs target values and generate BUY/SELL trade candidates.
     for (const state of states) {
       const deltaValue = state.targetValue - state.currentValue;
+
+      if (deltaValue === 0) {
+        continue;
+      }
+
       const side: TradeSide = deltaValue > 0 ? 'BUY' : 'SELL';
       const requiredValue = Math.abs(deltaValue);
-      const shares = requiredValue / state.currentPrice;
-      const notional = roundNumber(shares * state.currentPrice, 2);
+      // Shares are modeled as non-negative integers in this implementation.
+      // The ideal rebalance amount is continuous in value space, but executable
+      // trades must use discrete share quantities. Therefore the required number
+      // of shares is projected to an integer using floor.
+      const requiredShares = Math.floor(requiredValue / state.currentPrice);
 
-      allTrades.push({
+      if (requiredShares === 0) {
+        continue;
+      } 
+
+      // A SELL trade can never exceed the number of shares currently held.
+      // This ensures that the rebalance never generates an impossible trade.
+      const shares = side === 'SELL' ? Math.min(requiredShares, state.shares) : requiredShares;
+
+      if (shares === 0) {
+        continue;
+      }
+
+      const notional = roundNumber(shares * state.currentPrice, 2);
+      const trade: Trade = {
         notional,
         price: roundNumber(state.currentPrice, 2),
         shares,
         side,
         ticker: state.ticker,
-      });
+      };
+
+      if (side === 'BUY') {
+        allBuyTrades.push(trade);
+      }
+
+      if (side === 'SELL') {
+        allSellTrades.push(trade);
+      }
     }
 
-    const buyTrades = allTrades.filter(trade => trade.side === 'BUY');
-    const sellTrades = allTrades.filter(trade => trade.side === 'SELL');
+    // Order trades deterministically. Larger notional first, then ticker.
+    allBuyTrades.sort((a, b) => b.notional - a.notional || a.ticker.localeCompare(b.ticker));
+    allSellTrades.sort((a, b) => b.notional - a.notional || a.ticker.localeCompare(b.ticker));
+
+    // Rebalancing should not require additional funds.
+    // BUY trades are therefore limited by the cash generated from SELL trades.
+    const buyTrades: Trade[] = [];
+    let totalSellValue = allSellTrades.reduce((total, trade) => total + trade.notional, 0);
+
+    for (const trade of allBuyTrades) {
+      // Determine how many shares can be get using the left funds provided by the sell trades.
+      // This ensures that the rebalance plan remains self-funded.
+      const affordableShares = Math.floor(totalSellValue / trade.price);
+      const shares = Math.min(trade.shares, affordableShares);
+
+      if (shares === 0) {
+        continue;
+      }
+
+      const notional = roundNumber(shares * trade.price, 2);
+
+      buyTrades.push({
+        notional,
+        price: trade.price,
+        shares,
+        side: trade.side,
+        ticker: trade.ticker,
+      });
+
+      totalSellValue = roundNumber(totalSellValue - notional, 2);
+    }
+
+    const allTrades = [...allSellTrades, ...buyTrades];
 
     return {
       buys: buyTrades,
-      sells: sellTrades,
+      sells: allSellTrades,
       totalMarketValue,
       trades: allTrades,
     };
