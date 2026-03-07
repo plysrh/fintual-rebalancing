@@ -1,7 +1,4 @@
 // -----------------------------
-// -----------------------------
-// -----------------------------
-// -----------------------------
 // Types
 // -----------------------------
 type Trade = {
@@ -29,8 +26,10 @@ type RebalanceResult = {
 };
 
 // -----------------------------
+// Configuration
 // -----------------------------
-// -----------------------------
+const REBALANCE_TOLERANCE = 0.02;
+
 // -----------------------------
 // Utilities
 // -----------------------------
@@ -40,9 +39,6 @@ function roundNumber(value: number, decimals: number) {
   return Math.round(value * factor) / factor;
 }
 
-// -----------------------------
-// -----------------------------
-// -----------------------------
 // -----------------------------
 // Validators
 // -----------------------------
@@ -59,7 +55,7 @@ function isNonIntegerNumber(value: number) {
   return !Number.isInteger(value);
 }
 function isNegativeNumber(value: number) {
-  return isNonFiniteNumber(value) || isNonIntegerNumber(value) || value < 0;
+  return isNonFiniteNumber(value) || value < 0;
 }
 function isNonPositiveNumber(value: number) {
   return isNonFiniteNumber(value) || value <= 0;
@@ -78,9 +74,6 @@ function isEmptyObject<T = unknown>(value: Record<string, T>) {
 }
 
 // -----------------------------
-// -----------------------------
-// -----------------------------
-// -----------------------------
 // Domain
 // -----------------------------
 export class Stock {
@@ -89,8 +82,8 @@ export class Stock {
       throw new Error('Stock ticker is required');
     }
 
-    if (isNegativeNumber(shares)) {
-      throw new Error('Stock shares must be a finite non-negative number');
+    if (isNegativeNumber(shares) || isNonIntegerNumber(shares)) {
+      throw new Error('Stock shares must be a finite non-negative integer number');
     }
   }
 
@@ -227,8 +220,24 @@ export class Portfolio {
     const allBuyTrades: Trade[] = [];
     const allSellTrades: Trade[] = [];
 
-    // Third pass: compare current vs target values and generate BUY/SELL trade candidates.
+    // Third pass: generate executable trade instructions.
+    //
+    // In addition to the ideal rebalance calculation, this implementation
+    // introduces practical execution constraints:
+    //
+    // - shares are modeled as integers
+    // - SELL trades cannot exceed currently held shares
+    // - BUY trades are scaled proportionally when their total value exceeds
+    //   the funds provided by SELL trades
     for (const state of states) {
+      const drift = Math.abs(state.targetWeight - state.currentWeight);
+
+      // If the stock is already close enough to its target allocation,
+      // skip rebalancing for this iteration.
+      if (drift <= REBALANCE_TOLERANCE) {
+        continue;
+      }
+
       const deltaValue = state.targetValue - state.currentValue;
 
       if (deltaValue === 0) {
@@ -273,20 +282,22 @@ export class Portfolio {
       }
     }
 
-    // Order trades deterministically. Larger notional first, then ticker.
+    // Order trades deterministically so that the output is stable and predictable.
+    // SELL trades are listed first because they provide the funds used by BUY trades.
     allBuyTrades.sort((a, b) => b.notional - a.notional || a.ticker.localeCompare(b.ticker));
     allSellTrades.sort((a, b) => b.notional - a.notional || a.ticker.localeCompare(b.ticker));
 
-    // Rebalancing should not require additional funds.
-    // BUY trades are therefore limited by the cash generated from SELL trades.
+    const totalBuyValue = allBuyTrades.reduce((total, trade) => total + trade.notional, 0);
+    const totalSellValue = allSellTrades.reduce((total, trade) => total + trade.notional, 0);
+    // If total BUY value exceeds the funds released by SELL trades,
+    // scale all BUY trades proportionally before converting them into
+    // final executable integer-share trades.
+    const factor = totalBuyValue === 0 ? 0 : Math.min(1, totalSellValue / totalBuyValue);
     const buyTrades: Trade[] = [];
-    let totalSellValue = allSellTrades.reduce((total, trade) => total + trade.notional, 0);
 
     for (const trade of allBuyTrades) {
-      // Determine how many shares can be get using the left funds provided by the sell trades.
-      // This ensures that the rebalance plan remains self-funded.
-      const affordableShares = Math.floor(totalSellValue / trade.price);
-      const shares = Math.min(trade.shares, affordableShares);
+      const scaledValue = trade.notional * factor;
+      const shares = Math.floor(scaledValue / trade.price);
 
       if (shares === 0) {
         continue;
@@ -301,8 +312,6 @@ export class Portfolio {
         side: trade.side,
         ticker: trade.ticker,
       });
-
-      totalSellValue = roundNumber(totalSellValue - notional, 2);
     }
 
     const allTrades = [...allSellTrades, ...buyTrades];
