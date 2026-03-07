@@ -39,8 +39,8 @@ console.log(JSON.stringify(result1, null, 2));
 // CASO 2
 // Stock faltante.
 //
-// En este caso el portafolio tiene AAPL, pero la asignación objetivo
-// también tiene a GOOG.
+// En este caso el portafolio tiene AAPL, pero la composición deseada
+// también incluye GOOG.
 //
 // Eso obliga al algoritmo a detectar que no solo hay que vender,
 // sino también incorporar un stock que todavía no existe en el portafolio.
@@ -67,17 +67,13 @@ console.log(JSON.stringify(result2, null, 2));
 
 // --------------------------------------------------
 // CASO 3
-// Restricción de shares enteras.
+// Shares fraccionarias.
 //
-// El rebalanceo ideal podría pedir algo como:
+// En este caso el rebalanceo ideal naturalmente produce
+// cantidades fraccionarias de shares.
 //
-// comprar 1.37 shares de GOOG
-//
-// Matemáticamente eso tiene sentido.
-// Operativamente, en esta implementación, no.
-//
-// Como aquí trabajamos con shares enteras, el algoritmo aproxima
-// ese resultado usando cantidades enteras de shares.
+// A diferencia de versiones anteriores, esta implementación
+// sí permite expresarlas directamente.
 // --------------------------------------------------
 const stocks3 = [
   new Stock('AAPL', 3),
@@ -127,3 +123,40 @@ const result4 = portfolio4.rebalance(lastAvailablePrices4);
 
 console.log('================= CASO 4 =================');
 console.log(JSON.stringify(result4, null, 2));
+
+// --------------------------------------------------
+// CASO 5
+// Múltiples compras financiadas por una venta.
+//
+// En este caso, un stock está claramente sobreponderado
+// y dos stocks están por debajo de sus pesos objetivo.
+//
+// La expectativa es:
+// - vender parte de AAPL
+// - usar esos fondos para comprar GOOG y META
+//
+// Este caso sirve para observar cómo el algoritmo distribuye
+// el rebalanceo cuando una venta financia múltiples compras.
+// --------------------------------------------------
+const stocks5 = [
+  new Stock('AAPL', 10),
+  new Stock('META', 2),
+];
+
+const allocatedStocks5 = [
+  new AllocatedStock('AAPL', 0.3),
+  new AllocatedStock('META', 0.3),
+  new AllocatedStock('GOOG', 0.4),
+];
+
+const lastAvailablePrices5 = {
+  AAPL: 200,
+  META: 100,
+  GOOG: 50,
+};
+
+const portfolio5 = new Portfolio(stocks5, allocatedStocks5);
+const result5 = portfolio5.rebalance(lastAvailablePrices5);
+
+console.log('================= CASO 5 =================');
+console.log(JSON.stringify(result5, null, 2));

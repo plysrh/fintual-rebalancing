@@ -26,11 +26,10 @@ type RebalanceResult = {
 // -----------------------------
 // Configuración
 // -----------------------------
-// Mínimo valor para considerar un trade relevante. Si el valor del trade es
-// menor a este umbral, lo ignoramos.
+// Mínimo valor para considerar un trade relevante. Si el valor del trade es menor a este umbral, lo ignoramos.
 const MIN_TRADE_NOTIONAL = 10;
-// Diferencia despreciable entre el peso actual y el peso objetivo.
-// Si la diferencia es menor a este umbral, la ignoramos.
+// Margen tolerable entre el peso actual y el peso objetivo para considerarlos suficientemente cercanos y no
+// generar trades innecesarios.
 const REBALANCE_TOLERANCE = 0.02;
 
 // -----------------------------
@@ -51,9 +50,6 @@ function isEmptyString(value: string) {
 function isNonFiniteNumber(value: number) {
   return !Number.isFinite(value);
 }
-function isNonIntegerNumber(value: number) {
-  return !Number.isInteger(value);
-}
 function isNegativeNumber(value: number) {
   return isNonFiniteNumber(value) || value < 0;
 }
@@ -66,8 +62,6 @@ function isNonWeightNumber(value: number) {
 function hasDuplicateStrings(values: string[]) {
   return new Set(values).size !== values.length;
 }
-// Implementación mínima que solo revisa si el objeto tiene llaves.
-// No necesito más por ahora...
 function isEmptyObject<T = unknown>(value: Record<string, T>) {
   return Object.keys(value).length === 0;
 }
@@ -81,8 +75,8 @@ export class Stock {
       throw new Error('Stock ticker is required');
     }
 
-    if (isNegativeNumber(shares) || isNonIntegerNumber(shares)) {
-      throw new Error('Stock shares must be a finite integer');
+    if (isNegativeNumber(shares)) {
+      throw new Error('Stock shares must be a finite non-negative number');
     }
   }
 
@@ -107,6 +101,9 @@ export class AllocatedStock {
   }
 }
 
+// -----------------------------
+// Portfolio
+// -----------------------------
 export class Portfolio {
   private readonly stocks: Map<string, Stock>;
   private readonly allocatedStocks: Map<string, AllocatedStock>;
@@ -131,7 +128,7 @@ export class Portfolio {
 
     const totalWeight = roundNumber(
       allocatedStocks.reduce((total, allocatedStock) => total + allocatedStock.weight, 0),
-      2,
+      10,
     );
 
     if (totalWeight !== 1) {
@@ -146,22 +143,32 @@ export class Portfolio {
   }
 
   /**
-   * El rebalanceo se implementa como un algoritmo de dos pasos.
+   * Imagina que quieres mantener una canasta de frutas con 50% manzanas y 50% peras. Si el
+   * precio de las manzanas sube más que el de las peras, la proporción se desordena aunque no
+   * hayas cambiado la cantidad de frutas.
    *
-   * Paso 1:
-   * mirar el portafolio tal como está hoy y calcular cuánto vale realmente.
+   * El rebalanceo consiste en vender parte de lo que sobra y comprar lo que falta.
    *
-   * Paso 2:
-   * comparar ese estado actual con la asignación objetivo y, desde ahí,
-   * construir los trades que intentarían corregir el desorden.
+   * Este método aplica exactamente esa idea a un portafolio de stocks.
    *
-   * La idea general es simple:
-   * primero entendemos qué tenemos,
-   * después calculamos qué deberíamos tener,
-   * y finalmente decidimos qué habría que vender y qué habría que comprar.
+   * Conceptualmente el algoritmo implementado compara dos estados:
+   * 
+   * 1. el estado actual del portafolio
+   * 2. el estado ideal del portafolio según los pesos objetivo de cada stock
    *
-   * Nada demasiado mágico. Solo un portafolio que se desordenó
-   * y un algoritmo intentando dejarlo presentable otra vez.
+   * La diferencia entre ambos estados determina qué trades de compra o venta serían necesarios para acercar
+   * el portafolio nuevamente a su composición deseada.
+   *
+   * El algoritmo sigue dos pasos principales:
+   *
+   * Paso 1 — observar el estado actual
+   * Se calcula el valor de cada stock y el valor total del portafolio.
+   *
+   * Paso 2 — calcular el estado objetivo
+   * Usando el valor total del portafolio, se determina cuánto debería valer cada stock según su peso objetivo y se
+   * generan trades candidatos.
+   *
+   * Finalmente se aplican algunos ajustes para que los trades resultantes sean razonables de ejecutar.
    */
   public rebalance(lastAvailablePrices: Record<string, number>): RebalanceResult {
     if (isEmptyObject<number>(lastAvailablePrices)) {
@@ -171,9 +178,9 @@ export class Portfolio {
     const states: RebalanceState[] = [];
     let totalMarketValue = 0;
 
-    // Primer paso:
-    // recorremos todos los tickers relevantes para responder la pregunta más básica:
-    // ¿cuánto vale hoy este portafolio (totalMarketValue)?
+    // Paso 1:
+    // Primero entendemos qué tenemos hoy. Nada de rebalancear a ciegas.
+    // Aquí calculamos cuánto vale cada stock y cuánto vale, en total, el portafolio.
     for (const ticker of this.tickers) {
       const stock = this.stocks.get(ticker);
       const lastPrice = lastAvailablePrices[ticker];
@@ -186,15 +193,17 @@ export class Portfolio {
         throw new Error(`Last available price for ${ticker} must be a finite positive number`);
       }
 
-      // Aunque no tengamos shares de un stock en el portafolio,
-      // igual necesitamos su precio. ¿Por qué? Porque perfectamente podría ser
-      // un candidato de compra en el rebalanceo.
-      const currentPrice = stock ? stock.currentPrice(lastPrice) : new Stock(ticker, 0).currentPrice(lastPrice);
+      // Aunque hoy no tengamos shares de este stock, igual necesitamos su precio.
+      // ¿La razón? Podría ser justo el candidato que deberíamos comprar.
+      const currentPrice = stock
+        ? stock.currentPrice(lastPrice)
+        : new Stock(ticker, 0).currentPrice(lastPrice);
+
       const shares = stock?.shares ?? 0;
       const currentValue = shares * currentPrice;
       const targetWeight = this.allocatedStocks.get(ticker)?.weight ?? 0;
 
-      totalMarketValue = totalMarketValue + currentValue;
+      totalMarketValue += currentValue;
 
       states.push({
         currentPrice,
@@ -212,17 +221,17 @@ export class Portfolio {
     let totalBuyValue = 0;
     let totalSellValue = 0;
 
-    // Segundo paso:
-    // ahora que ya sabemos cuánto vale el portafolio completo,
-    // podemos comparar lo que cada stock vale hoy
-    // versus lo que debería valer según su peso objetivo.
+    // Paso 2:
+    // Con el valor total del portafolio ya conocido, ahora sí podemos preguntar:
+    // “¿cuánto debería valer cada stock si todo estuviera perfectamente balanceado?”
+    // Y desde ahí, comparar contra la realidad.
     for (const state of states) {
       const currentWeight = totalMarketValue <= 0 ? 0 : state.currentValue / totalMarketValue;
       const targetValue = totalMarketValue * state.targetWeight;
       const deltaWeight = Math.abs(state.targetWeight - currentWeight);
 
-      // Si la diferencia entre el peso actual y el peso objetivo es muy pequeña,
-      // lo ignoramos. 
+      // Si el peso actual ya está suficientemente cerca del objetivo,
+      // mejor no inventar trades innecesarios.
       if (deltaWeight <= REBALANCE_TOLERANCE) {
         continue;
       }
@@ -230,7 +239,6 @@ export class Portfolio {
       const deltaValue = targetValue - state.currentValue;
 
       // Si no falta ni sobra valor, no hay nada que hacer.
-      // Portafolio en paz. Seguimos avanzando.
       if (deltaValue === 0) {
         continue;
       }
@@ -238,27 +246,18 @@ export class Portfolio {
       const side: TradeSide = deltaValue > 0 ? 'BUY' : 'SELL';
       const requiredValue = Math.abs(deltaValue);
 
-      // Aquí convertimos "valor a mover" en "cantidad de shares".
-      //
-      // Ejemplo:
-      // si el algoritmo detecta que faltan 375 USD de un stock
-      // y cada share cuesta 100 USD,
-      // el cálculo natural da 3.75 shares.
-      //
-      // Pero como esta implementación trabaja con shares enteras,
-      // nos quedamos con la parte entera usando Math.floor.
-      // Eso evita comprar o vender más valor del que corresponde.
-      const requiredShares = Math.floor(requiredValue / state.currentPrice);
+      // A diferencia de la versión anterior, aquí sí permitimos fractional shares.
+      // Eso simplifica bastante las cosas: ya no necesitamos forzar la cantidad de shares a un
+      // entero usando floor. Ahora podemos expresar mucho mejor el valor exacto que se necesita
+      // comprar o vender.
+      const requiredShares = requiredValue / state.currentPrice;
 
       if (requiredShares === 0) {
         continue;
       }
 
-      // Si el trade es de venta, no podemos vender más shares
-      // de las que realmente existen en el portafolio para ese ticker.
-      //
-      // Dicho de forma menos elegante pero más sincera:
-      // no se puede vender lo que no se tiene.
+      // En ventas seguimos teniendo una regla obvia pero importante: no se puede vender más de lo
+      // que existe en el portafolio.
       const shares = side === 'SELL' ? Math.min(requiredShares, state.shares) : requiredShares;
 
       if (shares === 0) {
@@ -272,11 +271,11 @@ export class Portfolio {
       }
 
       const trade: Trade = {
-        notional,
-        price: roundNumber(state.currentPrice, 2),
-        shares,
-        side,
         ticker: state.ticker,
+        side,
+        shares: roundNumber(shares, 6),
+        price: roundNumber(state.currentPrice, 2),
+        notional,
       };
 
       if (side === 'BUY') {
@@ -288,29 +287,25 @@ export class Portfolio {
       }
     }
 
-    // Ordenamos de forma determinística para que el resultado sea estable
-    // y no dependa del humor del universo, del engine, ni del orden accidental
-    // en que se construyeron los arrays.
+    // Orden estable y predecible. Primero los SELLs para liberar fondos y luego los BUYs para usar esos fondos.
     buyCandidates.sort((a, b) => b.notional - a.notional || a.ticker.localeCompare(b.ticker));
     sellCandidates.sort((a, b) => b.notional - a.notional || a.ticker.localeCompare(b.ticker));
 
-    // Si las compras ideales cuestan más de lo que las ventas lograron liberar,
-    // hay que bajarlas a la realidad.
-    //
-    // Para eso escalamos todas las compras proporcionalmente.
-    // Así evitamos que una compra se lleve todo y deje al resto mirando.
-    const buyScaleFactor = totalBuyValue === 0 ? 0 : Math.min(1, totalSellValue / totalBuyValue);
+    // Si las compras ideales cuestan más que los fondos generados por las ventas, reducimos todas las compras
+    // proporcionalmente.
+    // La idea no es dejar a unas sí y a otras no, sino bajar el volumen general manteniendo, lo mejor posible,
+    // la intención original del rebalanceo.
+    const scaledFactor = totalBuyValue === 0 ? 0 : Math.min(1, totalSellValue / totalBuyValue);
     const buyTrades: Trade[] = [];
 
     for (const trade of buyCandidates) {
-      const scaledValue = trade.notional * buyScaleFactor;
-      const shares = Math.floor(scaledValue / trade.price);
+      const scaledShares = trade.shares * scaledFactor;
 
-      if (shares === 0) {
+      if (scaledShares === 0) {
         continue;
       }
 
-      const notional = roundNumber(shares * trade.price, 2);
+      const notional = roundNumber(scaledShares * trade.price, 2);
 
       if (notional < MIN_TRADE_NOTIONAL) {
         continue;
@@ -319,7 +314,7 @@ export class Portfolio {
       buyTrades.push({
         notional,
         price: trade.price,
-        shares,
+        shares: roundNumber(scaledShares, 6),
         side: trade.side,
         ticker: trade.ticker,
       });
