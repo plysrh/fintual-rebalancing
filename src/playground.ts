@@ -1,3 +1,9 @@
+// -----------------------------
+// -----------------------------
+// -----------------------------
+// -----------------------------
+// Simple playground to manually verify the rebalance behavior.
+// -----------------------------
 import { AllocatedStock, Portfolio, Stock } from './portfolio.js';
 
 // Case 1:

@@ -4,7 +4,29 @@
 // -----------------------------
 // Types
 // -----------------------------
-// TODO: add explicit types for states, trades, and the rebalance result.
+type Trade = {
+  notional: number;
+  price: number;
+  shares: number;
+  side: TradeSide;
+  ticker: string;
+};
+type TradeSide = 'BUY' | 'SELL';
+type RebalanceState = {
+  currentPrice: number;
+  currentValue: number;
+  currentWeight: number;
+  shares: number;
+  targetWeight: number;
+  targetValue: number;
+  ticker: string;
+};
+type RebalanceResult = {
+  buys: Trade[];
+  sells: Trade[];
+  totalMarketValue: number;
+  trades: Trade[];
+};
 
 // -----------------------------
 // -----------------------------
@@ -148,12 +170,12 @@ export class Portfolio {
    * calculations that depend on the total market value with those that depend
    * on individual stocks.
    */
-  public rebalance(lastAvailablePrices: Record<string, number>) {
+  public rebalance(lastAvailablePrices: Record<string, number>): RebalanceResult {
     if (isEmptyObject<number>(lastAvailablePrices)) {
       throw new Error('Last available prices are required to rebalance the portfolio');
     }
 
-    const states = [];
+    const states: RebalanceState[] = [];
     let totalMarketValue = 0;
 
     // First pass: compute each stock's current value and the portfolio's total market value.
@@ -169,8 +191,8 @@ export class Portfolio {
         throw new Error(`Last available price for ${ticker} must be a finite positive number`);
       }
 
-      // Even if the ticker is not currently held, a valid market price is still required
-      // to compute a potential BUY trade.
+      // Even if the portfolio does not currently hold this stock, a valid market price is still
+      // required to compute a potential BUY trade.
       const currentPrice = stock
         ? stock.currentPrice(lastPrice)
         : new Stock(ticker, 0).currentPrice(lastPrice);
@@ -199,12 +221,12 @@ export class Portfolio {
       state.targetValue = totalMarketValue * state.targetWeight;
     }
 
-    const allTrades = [];
+    const allTrades: Trade[] = [];
 
     // Third pass: compare current vs target values and generate BUY/SELL trades.
     for (const state of states) {
       const deltaValue = state.targetValue - state.currentValue;
-      const side = deltaValue > 0 ? 'BUY' : 'SELL';
+      const side: TradeSide = deltaValue > 0 ? 'BUY' : 'SELL';
       const requiredValue = Math.abs(deltaValue);
       const shares = requiredValue / state.currentPrice;
       const notional = roundNumber(shares * state.currentPrice, 2);
