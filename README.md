@@ -1,12 +1,12 @@
-# Challenge de Rebalanceo de Portafolio
+# Fintual challenge
 
 Este repositorio contiene una implementación simple de un módulo de rebalanceo de portafolio escrita en TypeScript.
 
-El objetivo del proyecto es determinar qué acciones deben comprarse o venderse para rebalancear un portafolio según una asignación objetivo.
+La idea general es bastante directa: si hoy tu portafolio ya no refleja la distribución que querías originalmente, el algoritmo calcula qué acciones convendría vender y cuáles convendría comprar para acercarte nuevamente a esa meta.
 
----
+Dicho de otra forma: el mercado se movió, el portafolio se desordenó, y ahora hay que hacer aseo.
 
-# Enunciado del desafío
+## Enunciado del desafío
 
 ```
 You’re building a portfolio management module, part of a personal investments and trading app.
@@ -20,79 +20,95 @@ Provide a portfolio rebalance method to know which Stocks should be sold and whi
 Add documentation/comments to understand your thinking process and solution.
 ```
 
-# Entendiendo el problema
+## Entendiendo el problema
 
-El desafío describe un portafolio que contiene:
+El desafío describe un portafolio compuesto por dos conjuntos principales:
+- un conjunto de Stocks, que representa las acciones que actualmente existen en el portafolio
+- un conjunto de AllocatedStocks, que representa la distribución objetivo que el portafolio debería tener
 
-- un conjunto de **Stocks**, que representan las acciones actualmente mantenidas
-- un conjunto de **AllocatedStocks**, que representan la distribución objetivo del portafolio
+Eso significa que el problema no consiste solamente en calcular porcentajes, sino en responder una pregunta bastante concreta:
 
-La operación de rebalanceo debe:
+```
+si hoy el portafolio está desbalanceado, ¿qué acciones habría que vender y cuáles habría que comprar para volver a acercarse a la asignación objetivo?
+```
 
-1. observar el estado actual del portafolio
-2. compararlo con la asignación objetivo
-3. generar trades de compra y venta que acerquen el portafolio a esa distribución objetivo
+Para responder esa pregunta, el algoritmo necesita conocer:
+- cuántas shares tiene cada stock
+- cuál es el último precio disponible para cada stock
+- cuál es el peso objetivo de cada stock dentro del portafolio
 
-El cálculo del rebalanceo depende de los **precios actuales de mercado**, los cuales se entregan como input al momento de ejecutar el rebalanceo.
+Con esa información se puede comparar:
+- el valor actual de cada stock
+- el valor que debería tener según la asignación objetivo
 
-El resultado esperado es un conjunto de instrucciones de trade indicando:
+Y esa diferencia es justamente la que termina convirtiéndose en trades de compra o venta.
 
-- qué acciones deben venderse
-- qué acciones deben comprarse
-- cuántas shares deben transarse
+## Supuestos
 
----
+Como el enunciado deja varios detalles abiertos, fue necesario asumir algunas reglas explícitas para mantener la implementación coherente y razonable.
 
-# Supuestos
+En esta implementación se asume que:
+- Los precios de las shares se entregan externamente al momento de ejecutar el rebalanceo.
+- Los precios representan el último precio disponible de mercado.
+- Las shares se modelan como enteros no negativos.
+- Los pesos del portafolio se expresan como proporciones normales `[0, 1]`.
+- Los pesos del portafolio deben sumar exactamente 1.
+- El portafolio puede contener shares que no estén presentes en la asignación objetivo.
+- La asignación objetivo puede contener shares que aún no estén presentes en el portafolio.
+- El rebalanceo no introduce fondos externos.
+- Las compras se financian usando los fondos generados por las ventas.
 
-Como el enunciado deja varios detalles sin especificar, se asumió lo siguiente:
+## Decisiones de diseño
 
-- Los precios de las acciones se entregan externamente al momento de ejecutar el rebalanceo.
-- Los precios representan el **último precio disponible de mercado**.
-- Las shares se modelan como **enteros no negativos**.
-- Los pesos de asignación del portafolio se expresan como **fracciones entre `0` y `1`**.
-- Los pesos de asignación deben **sumar `1`**.
-- Un portafolio puede contener acciones que **no estén presentes en la asignación objetivo**, en cuyo caso el rebalanceo puede generar trades de venta.
-- La asignación objetivo puede contener acciones **que aún no están en el portafolio**, en cuyo caso el rebalanceo puede generar trades de compra.
-- El proceso de rebalanceo no introduce fondos externos.
-- Por lo tanto, los trades de compra deben financiarse usando los fondos generados por los trades de venta.
+Para mantener la solución simple, entendible y fácil de discutir, el rebalanceo se implementa como un algoritmo de dos pasos.
 
+### Paso 1 — Leer el estado actual del portafolio
 
-# Decisiones de diseño
+En este paso se calcula:
+- el valor actual de cada stock
+- el valor total del portafolio
 
-- El portafolio recibe dos colecciones:
-  - `Stock[]`, que representa las acciones actualmente mantenidas
-  - `AllocatedStock[]`, que representa la asignación objetivo
+Que permiten saber cuánto pesa realmente cada stock dentro del portafolio.
 
-- Un `Stock` contiene:
-  - un ticker
-  - la cantidad de shares actualmente mantenidas
+### Paso 2 — Calcular el estado objetivo y generar trades candidatos
 
-- Un `AllocatedStock` contiene:
-  - un ticker
-  - un peso objetivo dentro del portafolio
+Una vez que ya conocemos el valor total del portafolio, se puede calcular:
+- cuánto valor debería tener cada stock según su peso objetivo
+- cuánto valor le falta o le sobra a cada stock
+- y, a partir de eso, qué trade correspondería generar
 
-- El algoritmo de rebalanceo se implementa como un proceso de **tres pasadas**:
+En este paso también se aplican algunas restricciones prácticas para que el resultado sea razonable de ejecutar.
 
-  1. calcular el valor actual de cada stock y el valor total de mercado del portafolio  
-  2. calcular el valor objetivo de cada stock a partir de los pesos de asignación  
-  3. generar trades de compra y venta a partir de la diferencia entre el valor actual y el valor objetivo  
+## Restricciones prácticas
 
-- Las shares se modelan como **cantidades enteras**, por lo que los valores ideales del rebalanceo se proyectan a trades ejecutables con shares enteras.
-- Los trades de venta están **limitados por la cantidad de shares actualmente mantenidas**, evitando trades imposibles.
-- Los trades de compra se financian **exclusivamente con los fondos provenientes de las ventas**.
-- Si el valor total de compra excede los fondos generados por las ventas, los trades de compra se **escalan proporcionalmente**.
-- Se aplica una **tolerancia de rebalanceo** para evitar trades innecesarios cuando el peso actual de un stock ya está suficientemente cerca de su peso objetivo.
-- Los trades se **ordenan de forma determinística** para que el output sea estable y predecible.
+En un mundo ideal, el rebalanceo podría generar cosas como:
+- comprar 3.71 shares de un stock
+- vender 1.42 shares de otro
+- gastar más de lo que se obtuvo en ventas
 
-# Playground
+Para lidiar con esto, en esta implementación se siguen algunas reglas:
+- Las shares se modelan como cantidades enteras
+- Un trade de venta no puede vender más shares de las que existen en el portafolio
+- Las compras deben financiarse con los fondos generados por las ventas
+- Si el valor total de las compras supera los fondos generados por las ventas, todas las compras se reducen usando el mismo factor proporcional
+- Se aplica un margen tolerable para dejar de rebalancear stocks que ya están cerca de su peso objetivo
+- Se ignoran trades muy pequeñas que pueden ser considerados como irrelevantes
 
-Se incluye un playground simple para verificar manualmente el comportamiento del algoritmo de rebalanceo.
-Ejecutar con:
+## Playground
 
-```bash
+El repositorio incluye un playground para revisar manualmente el comportamiento del algoritmo en distintos escenarios.
+
+Puedes ejecutarlo con:
+
+```
 npm run dev
-````
+```
+
+Los ejemplos incluidos muestran:
+- rebalanceo básico
+- compra de una acción que aún no existe en el portafolio
+- el efecto de usar shares enteras
+- el efecto de la tolerancia de rebalanceo
 
 ---
 © 2026

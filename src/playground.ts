@@ -1,5 +1,5 @@
 // --------------------------------------------------
-// Playground simple para verificar manualmente el comportamiento del rebalanceo.
+// Playground simple para probar el rebalanceo.
 // --------------------------------------------------
 
 import { AllocatedStock, Portfolio, Stock } from './portfolio.js';
@@ -8,8 +8,11 @@ import { AllocatedStock, Portfolio, Stock } from './portfolio.js';
 // CASO 1
 // Rebalanceo básico.
 //
-// AAPL está sobreponderado y META está subponderado.
-// El rebalanceo debería vender AAPL y comprar META.
+// Aquí el portafolio está desbalanceado:
+// AAPL pesa demasiado y META pesa muy poco.
+//
+// La expectativa es simple:
+// vender parte de AAPL y usar esos fondos para comprar META.
 // --------------------------------------------------
 const stocks1 = [
   new Stock('AAPL', 10),
@@ -36,8 +39,11 @@ console.log(JSON.stringify(result1, null, 2));
 // CASO 2
 // Stock faltante.
 //
-// AAPL existe en el portafolio, pero GOOG no.
-// El rebalanceo debería vender AAPL y comprar GOOG.
+// En este caso el portafolio tiene AAPL, pero la asignación objetivo
+// también tiene a GOOG.
+//
+// Eso obliga al algoritmo a detectar que no solo hay que vender,
+// sino también incorporar un stock que todavía no existe en el portafolio.
 // --------------------------------------------------
 const stocks2 = [
   new Stock('AAPL', 10),
@@ -63,9 +69,15 @@ console.log(JSON.stringify(result2, null, 2));
 // CASO 3
 // Restricción de shares enteras.
 //
-// El rebalanceo ideal requiere shares fraccionarias.
-// Como esta implementación solo soporta shares enteras,
-// los trades se proyectan a cantidades ejecutables de shares enteras.
+// El rebalanceo ideal podría pedir algo como:
+//
+// comprar 1.37 shares de GOOG
+//
+// Matemáticamente eso tiene sentido.
+// Operativamente, en esta implementación, no.
+//
+// Como aquí trabajamos con shares enteras, el algoritmo aproxima
+// ese resultado usando cantidades enteras de shares.
 // --------------------------------------------------
 const stocks3 = [
   new Stock('AAPL', 3),
@@ -89,10 +101,11 @@ console.log(JSON.stringify(result3, null, 2));
 
 // --------------------------------------------------
 // CASO 4
-// Banda de tolerancia.
+// Tolerancia.
 //
-// El portafolio ya está suficientemente cerca de la asignación objetivo.
-// El algoritmo debería omitir la generación de trades.
+// No todo desajuste merece drama.
+// Si el portafolio ya está cerca de su objetivo,
+// podemos tolerar pequeñas diferencias.
 // --------------------------------------------------
 const stocks4 = [
   new Stock('AAPL', 10),
